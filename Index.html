@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZoneFlow - Time Zone Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Custom Range Slider Styling to match the custom UI */
+        input[type=range] {
+            -webkit-appearance: none; 
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 30px;
+            width: 30px;
+            background: transparent;
+            cursor: pointer;
+            margin-top: -14px; 
+        }
+        input[type=range]::-moz-range-thumb {
+            height: 30px;
+            width: 30px;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        /* Scrollbar hiding for cleaner UI */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;  /* IE and Edge */
+            scrollbar-width: none;  /* Firefox */
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-200 font-sans min-h-screen selection:bg-blue-500/30 relative">
+
+    <!-- Top Bar -->
+    <div class="sticky top-0 z-20 bg-slate-950/80 backdrop-blur-xl border-b border-slate-800 p-4">
+        <div class="max-w-md mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center shadow-lg shadow-blue-900/20">
+                    <i data-lucide="clock" class="text-white w-5 h-5"></i>
+                </div>
+                <h1 class="text-xl font-bold text-white tracking-tight">ZoneFlow</h1>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <button id="copy-btn" class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition-all">
+                    <i data-lucide="copy" class="w-4 h-4"></i>
+                    <span id="copy-text">Copy</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content Area -->
+    <div class="max-w-md mx-auto p-4 pb-48 mt-2">
+        <div id="zones-list" class="space-y-3">
+            <!-- Zones will be injected here -->
+        </div>
+
+        <!-- Add Button Area -->
+        <div id="add-section" class="mt-4">
+            <button id="show-add-btn" class="w-full py-3 border-2 border-dashed border-slate-800 rounded-xl text-slate-500 hover:text-slate-300 hover:border-slate-700 hover:bg-slate-900/50 transition-all flex items-center justify-center gap-2 text-sm font-medium">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                Add Time Zone
+            </button>
+            
+            <!-- Add Modal (Hidden by default) -->
+            <div id="add-modal" class="hidden animate-in fade-in slide-in-from-bottom-4 bg-slate-900 border border-slate-800 rounded-xl p-2 shadow-2xl">
+                <div class="flex justify-between items-center px-2 py-2 border-b border-slate-800 mb-2">
+                    <span class="text-sm font-semibold text-slate-400">Select City</span>
+                    <button id="close-add-btn"><i data-lucide="x" class="w-4 h-4 text-slate-500"></i></button>
+                </div>
+                <div id="city-options" class="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto no-scrollbar">
+                    <!-- Cities injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Control Dock -->
+    <div class="fixed bottom-0 left-0 right-0 z-30 p-4 bg-gradient-to-t from-slate-950 via-slate-950 to-transparent">
+        <div class="max-w-md mx-auto bg-slate-900/90 backdrop-blur-lg border border-slate-700/50 rounded-2xl p-4 shadow-2xl ring-1 ring-black/20">
+            
+            <!-- Info Readout -->
+            <div class="flex justify-between items-end mb-4 px-1">
+                <div>
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Offset</p>
+                    <p id="offset-display" class="text-lg font-semibold text-blue-400">Now</p>
+                </div>
+                <button id="reset-btn" class="hidden flex items-center gap-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-full text-slate-300 transition-colors">
+                    <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+                    Reset to Now
+                </button>
+            </div>
+
+            <!-- The Slider -->
+            <div class="relative h-12 flex items-center select-none">
+                <!-- Ticks Background -->
+                <div class="absolute inset-0 flex justify-between px-2 pointer-events-none opacity-20">
+                     <!-- JS will generate ticks -->
+                     <div id="ticks-container" class="w-full flex justify-between"></div>
+                </div>
+                
+                <!-- Input Range -->
+                <input
+                    type="range"
+                    id="time-slider"
+                    min="-720" 
+                    max="720"
+                    step="15"
+                    value="0"
+                    class="w-full absolute inset-0 h-full opacity-0 z-20"
+                />
+
+                <!-- Custom Track Visual -->
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden relative pointer-events-none">
+                    <div 
+                        id="slider-track-fill"
+                        class="absolute top-0 bottom-0 bg-blue-500/50 transition-all duration-75"
+                        style="left: 50%; width: 0%;" 
+                    ></div>
+                </div>
+                
+                <!-- Draggable Handle Visual -->
+                <div 
+                    id="slider-handle"
+                    class="absolute w-8 h-8 bg-blue-500 rounded-full shadow-lg shadow-blue-500/40 flex items-center justify-center pointer-events-none transition-transform duration-75 border-2 border-slate-900 z-10"
+                    style="left: calc(50% - 16px);"
+                >
+                    <i data-lucide="grip-vertical" class="text-white/80 w-4 h-4"></i>
+                </div>
+            </div>
+            <p class="text-center text-[10px] text-slate-500 mt-2 font-medium">Slide to travel through time</p>
+        </div>
+    </div>
+
+    <script>
+        // --- Data & Config ---
+        const INITIAL_ZONES = [
+            { id: 'ist', city: 'New Delhi', zone: 'Asia/Kolkata', label: 'IST (Home)' },
+            { id: 'lon', city: 'London', zone: 'Europe/London', label: 'BST/GMT' },
+            { id: 'ny', city: 'New York', zone: 'America/New_York', label: 'EST/EDT' },
+            { id: 'sf', city: 'San Francisco', zone: 'America/Los_Angeles', label: 'PST/PDT' },
+        ];
+
+        const AVAILABLE_CITIES = [
+            { city: 'Singapore', zone: 'Asia/Singapore' },
+            { city: 'Dubai', zone: 'Asia/Dubai' },
+            { city: 'Tokyo', zone: 'Asia/Tokyo' },
+            { city: 'Sydney', zone: 'Australia/Sydney' },
+            { city: 'Berlin', zone: 'Europe/Berlin' },
+            { city: 'Chicago', zone: 'America/Chicago' },
+            { city: 'Denver', zone: 'America/Denver' },
+            { city: 'São Paulo', zone: 'America/Sao_Paulo' },
+            { city: 'Hong Kong', zone: 'Asia/Hong_Kong' },
+            { city: 'Paris', zone: 'Europe/Paris' },
+        ];
+
+        // --- State ---
+        let state = {
+            zones: [...INITIAL_ZONES],
+            sliderValue: 0, // minutes
+            baseTime: new Date(),
+            isAdding: false
+        };
+
+        // --- Logic Helpers ---
+        function getEffectiveTime() {
+            const now = state.baseTime;
+            return new Date(now.getTime() + state.sliderValue * 60000);
+        }
+
+        function getTimeInZone(date, timeZone) {
+            try {
+                return new Intl.DateTimeFormat('en-US', {
+                    hour: 'numeric',
+                    minute: 'numeric',
+                    hour12: true,
+                    timeZone,
+                }).format(date);
+            } catch (e) { return '--:--'; }
+        }
+
+        function getDateInZone(date, timeZone) {
+            try {
+                return new Intl.DateTimeFormat('en-US', {
+                    weekday: 'short',
+                    month: 'short',
+                    day: 'numeric',
+                    timeZone,
+                }).format(date);
+            } catch (e) { return '---'; }
+        }
+
+        function getHourInZone(date, timeZone) {
+            try {
+                const formatter = new Intl.DateTimeFormat('en-US', {
+                    hour: 'numeric',
+                    hour12: false,
+                    timeZone,
+                });
+                return parseInt(formatter.format(date), 10);
+            } catch (e) { return 0; }
+        }
+
+        function formatOffset(mins) {
+            if (mins === 0) return "Now";
+            const hours = Math.floor(Math.abs(mins) / 60);
+            const m = Math.abs(mins) % 60;
+            const sign = mins > 0 ? '+' : '-';
+            return `${sign}${hours}h ${m > 0 ? `${m}m` : ''}`;
+        }
+
+        // --- UI Rendering ---
+        function renderZones() {
+            const listEl = document.getElementById('zones-list');
+            listEl.innerHTML = ''; // Clear list
+
+            const effectiveDate = getEffectiveTime();
+
+            state.zones.forEach((zone, index) => {
+                const timeStr = getTimeInZone(effectiveDate, zone.zone);
+                const dateStr = getDateInZone(effectiveDate, zone.zone);
+                const hour24 = getHourInZone(effectiveDate, zone.zone);
+                
+                // Business Hours Logic
+                const isBusinessHours = hour24 >= 8 && hour24 < 18;
+                const isSleeping = hour24 >= 22 || hour24 < 7;
+                const isLateWork = !isBusinessHours && !isSleeping;
+
+                let statusClasses = "bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
+                let iconName = "sun";
+                let cardBg = "border-slate-700 bg-slate-800/60 shadow-lg";
+                let titleColor = "text-white";
+                let timeColor = "text-white";
+
+                if (isSleeping) {
+                    statusClasses = "bg-slate-800/50 text-slate-500 border-slate-700";
+                    iconName = "moon";
+                    cardBg = "border-slate-800 bg-slate-900/30";
+                    titleColor = "text-slate-400";
+                    timeColor = "text-slate-500";
+                } else if (isLateWork) {
+                    statusClasses = "bg-amber-500/10 text-amber-400 border-amber-500/20";
+                    // Use sun but will style opacity in class if needed, or handled by color
+                }
+
+                const isBase = index === 0;
+                const baseBadge = isBase ? `<span class="text-[10px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-blue-600 text-white uppercase">Base</span>` : '';
+                const removeBtn = !isBase ? `
+                    <button onclick="removeZone('${zone.id}')" 
+                        class="absolute -top-2 -right-2 bg-slate-700 hover:bg-red-500 text-slate-300 hover:text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition-all shadow-md">
+                        <i data-lucide="x" class="w-3 h-3"></i>
+                    </button>` : '';
+
+                const html = `
+                <div class="relative group flex items-center justify-between p-4 rounded-xl border transition-all duration-200 ${cardBg}">
+                    <div class="flex items-center gap-4">
+                        <div class="p-3 rounded-full ${statusClasses} border flex items-center justify-center">
+                            <i data-lucide="${iconName}" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h3 class="font-bold text-lg ${titleColor}">${zone.city}</h3>
+                                ${baseBadge}
+                            </div>
+                            <p class="text-xs text-slate-400 font-medium tracking-wide">${zone.label}</p>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-3xl font-mono tracking-tight font-semibold ${timeColor}">${timeStr}</div>
+                        <div class="text-xs font-medium text-slate-500 mt-1">${dateStr}</div>
+                    </div>
+                    ${removeBtn}
+                </div>
+                `;
+                listEl.innerHTML += html;
+            });
+            
+            lucide.createIcons();
+        }
+
+        function updateSliderUI() {
+            const slider = document.getElementById('time-slider');
+            const track = document.getElementById('slider-track-fill');
+            const handle = document.getElementById('slider-handle');
+            const offsetDisplay = document.getElementById('offset-display');
+            const resetBtn = document.getElementById('reset-btn');
+
+            const val = parseInt(state.sliderValue);
+            const percent = (val + 720) / 1440 * 100;
+            
+            // Update Visuals
+            handle.style.left = `calc(${percent}% - 16px)`;
+            
+            // Track fill logic: start from center (50%)
+            // If val < 0, width is from left to center. If val > 0, width is from center to right.
+            const centerPercent = 50;
+            if (val < 0) {
+                track.style.left = `${percent}%`;
+                track.style.width = `${centerPercent - percent}%`;
+                track.style.transform = 'none';
+            } else {
+                track.style.left = `50%`;
+                track.style.width = `${(val / 720) * 50}%`;
+                track.style.transform = 'none';
+            }
+
+            offsetDisplay.textContent = formatOffset(val);
+            
+            if (val !== 0) {
+                resetBtn.classList.remove('hidden');
+                resetBtn.classList.add('flex');
+            } else {
+                resetBtn.classList.add('hidden');
+                resetBtn.classList.remove('flex');
+            }
+        }
+
+        function renderAddModal() {
+            const modal = document.getElementById('add-modal');
+            const btn = document.getElementById('show-add-btn');
+            const cityContainer = document.getElementById('city-options');
+
+            if (state.isAdding) {
+                modal.classList.remove('hidden');
+                btn.classList.add('hidden');
+                
+                // Populate cities
+                cityContainer.innerHTML = '';
+                const existingIds = state.zones.map(z => z.city);
+                const options = AVAILABLE_CITIES.filter(c => !existingIds.includes(c.city));
+                
+                options.forEach(city => {
+                    const btn = document.createElement('button');
+                    btn.className = "text-left px-3 py-2 rounded-lg hover:bg-slate-800 text-sm text-slate-300 transition-colors";
+                    btn.textContent = city.city;
+                    btn.onclick = () => addZone(city);
+                    cityContainer.appendChild(btn);
+                });
+
+            } else {
+                modal.classList.add('hidden');
+                btn.classList.remove('hidden');
+            }
+        }
+
+        // --- Actions ---
+
+        function addZone(cityObj) {
+            const newZone = {
+                id: cityObj.city.toLowerCase().replace(' ', '-'),
+                city: cityObj.city,
+                zone: cityObj.zone,
+                label: cityObj.zone.split('/')[1].replace('_', ' ')
+            };
+            state.zones.push(newZone);
+            state.isAdding = false;
+            renderZones();
+            renderAddModal();
+        }
+
+        // Expose to global scope for inline onclick
+        window.removeZone = function(id) {
+            state.zones = state.zones.filter(z => z.id !== id);
+            renderZones();
+            renderAddModal(); // Update available list if needed
+        };
+
+        function resetToNow() {
+            state.sliderValue = 0;
+            state.baseTime = new Date();
+            document.getElementById('time-slider').value = 0;
+            updateSliderUI();
+            renderZones();
+        }
+
+        // --- Initializers & Listeners ---
+
+        function init() {
+            // Initialize Ticks
+            const ticksContainer = document.getElementById('ticks-container');
+            for (let i = 0; i < 13; i++) {
+                const div = document.createElement('div');
+                div.className = `w-0.5 h-3 bg-slate-400 rounded-full ${i % 3 === 0 ? 'h-5 bg-slate-200' : ''}`;
+                ticksContainer.appendChild(div);
+            }
+
+            // Setup Slider Listener
+            const slider = document.getElementById('time-slider');
+            slider.addEventListener('input', (e) => {
+                state.sliderValue = parseInt(e.target.value);
+                updateSliderUI();
+                renderZones();
+            });
+
+            // Setup Reset Listener
+            document.getElementById('reset-btn').addEventListener('click', resetToNow);
+
+            // Add/Close Modal Listeners
+            document.getElementById('show-add-btn').addEventListener('click', () => {
+                state.isAdding = true;
+                renderAddModal();
+            });
+            document.getElementById('close-add-btn').addEventListener('click', () => {
+                state.isAdding = false;
+                renderAddModal();
+            });
+
+            // Copy Listener
+            document.getElementById('copy-btn').addEventListener('click', () => {
+                const effectiveDate = getEffectiveTime();
+                const lines = state.zones.map(z => {
+                    const time = getTimeInZone(effectiveDate, z.zone);
+                    const day = getDateInZone(effectiveDate, z.zone);
+                    return `${z.city}: ${time} (${day})`;
+                });
+                const text = `Meeting Time Proposal:\n\n${lines.join('\n')}`;
+
+                // Copy logic
+                const textArea = document.createElement("textarea");
+                textArea.value = text;
+                document.body.appendChild(textArea);
+                textArea.select();
+                try {
+                    document.execCommand('copy');
+                    const btnText = document.getElementById('copy-text');
+                    const btn = document.getElementById('copy-btn');
+                    const originalText = btnText.innerText;
+                    
+                    btnText.innerText = "Copied";
+                    btn.classList.remove('bg-slate-800', 'text-slate-300');
+                    btn.classList.add('bg-emerald-500/20', 'text-emerald-400');
+
+                    setTimeout(() => {
+                        btnText.innerText = originalText;
+                        btn.classList.add('bg-slate-800', 'text-slate-300');
+                        btn.classList.remove('bg-emerald-500/20', 'text-emerald-400');
+                    }, 2000);
+                } catch (err) {
+                    console.error('Copy failed', err);
+                }
+                document.body.removeChild(textArea);
+            });
+
+            // Start Clock
+            setInterval(() => {
+                if (state.sliderValue === 0) {
+                    state.baseTime = new Date();
+                    renderZones();
+                }
+            }, 60000);
+
+            // Initial Render
+            renderZones();
+            updateSliderUI();
+            renderAddModal();
+        }
+
+        // Run
+        init();
+
+    </script>
+</body>
+</html>
